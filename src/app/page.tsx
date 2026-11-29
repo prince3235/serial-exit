@@ -15,7 +15,7 @@ const CoreIdea    = dynamic(() => import("@/components/serial-exit/core-idea").t
 const Opportunities = dynamic(() => import("@/components/serial-exit/opportunities").then(m => m.Opportunities));
 const WhySerialExit = dynamic(() => import("@/components/serial-exit/why-serial-exit").then(m => m.WhySerialExit));
 const Process     = dynamic(() => import("@/components/serial-exit/process").then(m => m.Process));
-const Showcase    = dynamic(() => import("@/components/serial-exit/showcase").then(m => m.Showcase));
+const Comparison  = dynamic(() => import("@/components/serial-exit/comparison").then(m => m.Comparison));
 const Faq         = dynamic(() => import("@/components/serial-exit/faq").then(m => m.Faq));
 const OurPartners = dynamic(() => import("@/components/serial-exit/our-partners").then(m => m.OurPartners));
 const CtaBand     = dynamic(() => import("@/components/serial-exit/cta-band").then(m => m.CtaBand));
@@ -24,7 +24,7 @@ const Footer      = dynamic(() => import("@/components/serial-exit/footer").then
 /**
  * Serial Exit — single-page marketing site.
  * Navbar → Hero → ProofStrip → CoreIdea → Opportunities → WhySerialExit →
- * Process → Showcase → Faq → OurPartners → CtaBand → Contact → Footer.
+ * Process → Comparison → Faq → OurPartners → CtaBand → Contact → Footer.
  */
 export default function Home() {
   return (
@@ -41,7 +41,7 @@ export default function Home() {
           <Opportunities />
           <WhySerialExit />
           <Process />
-          <Showcase />
+          <Comparison />
           <Faq />
           <OurPartners />
           <CtaBand />

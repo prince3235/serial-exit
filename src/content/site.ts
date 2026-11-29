@@ -24,7 +24,6 @@ export const nav = {
     { label: "Platform", href: "#core-idea" },
     { label: "What We Do", href: "#opportunities" },
     { label: "How It Works", href: "#process" },
-    { label: "Deals", href: "#showcase" },
     { label: "Partners", href: "#our-partners" },
   ],
   cta: { label: "Partner With Us", href: "#contact" },
@@ -135,50 +134,6 @@ export const process = {
       key: "Introduce",
       title: "Introduce",
       desc: "Connect the opportunity with a single, suitable corporate finance partner under a confidential framework.",
-    },
-  ],
-} as const;
-
-export const showcase = {
-  index: "04",
-  eyebrow: "Verified Opportunities",
-  title: "Every opportunity is verified before it is introduced.",
-  intro:
-    "What reaches a partner is not a listing — it is a qualified, verified opportunity, introduced with the context required to act on it.",
-  disclaimer:
-    "Illustrative example. Actual opportunities are shared only with verified partners.",
-  cards: [
-    {
-      refId: "SE-0142",
-      sector: "Precision Manufacturing",
-      size: "₹100–500 Cr",
-      location: "Western India",
-      transaction: "Strategic Sale",
-      status: "Verified",
-    },
-    {
-      refId: "SE-0284",
-      sector: "Healthcare Diagnostics",
-      size: "₹50–150 Cr",
-      location: "South India",
-      transaction: "Growth Capital",
-      status: "Verified",
-    },
-    {
-      refId: "SE-0391",
-      sector: "Industrial Logistics & Distribution",
-      size: "₹200–750 Cr",
-      location: "North India",
-      transaction: "Acquisition",
-      status: "Verified",
-    },
-    {
-      refId: "SE-0518",
-      sector: "Specialty Performance Chemicals",
-      size: "₹150–400 Cr",
-      location: "Western India",
-      transaction: "Debt Funding",
-      status: "Verified",
     },
   ],
 } as const;
@@ -304,7 +259,6 @@ export const footer = {
       heading: "Engage",
       links: [
         { label: "Partner With Us", href: "#contact" },
-        { label: "Deals", href: "#showcase" },
         { label: "Partners", href: "#our-partners" },
       ],
     },

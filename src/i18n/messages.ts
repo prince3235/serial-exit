@@ -26,7 +26,6 @@ const en = {
     platform: "Platform",
     whatWeDo: "What We Do",
     howItWorks: "How It Works",
-    deals: "Deals",
     partners: "Partners",
     cta: "Partner With Us",
     language: "Language",
@@ -63,16 +62,6 @@ const en = {
     title: "A measured path from opportunity to introduction.",
     intro:
       "Every opportunity moves through the same structured sequence. Nothing is shared with a partner until it clears sourcing, verification and qualification.",
-  },
-  showcase: {
-    index: "04",
-    eyebrow: "Verified Opportunities",
-    title: "Every opportunity is verified before it is introduced.",
-    intro:
-      "What reaches a partner is not a listing — it is a qualified, verified opportunity, introduced with the context required to act on it.",
-    sheetLabel: "Illustrative Deal Sheet",
-    disclaimer:
-      "Illustrative example. Actual opportunities are shared only with verified partners.",
   },
   faq: {
     index: "05",
@@ -130,7 +119,6 @@ const hi: Dict = {
     platform: "प्लेटफ़ॉर्म",
     whatWeDo: "हम क्या करते हैं",
     howItWorks: "कैसे काम करता है",
-    deals: "डील्स",
     partners: "पार्टनर्स",
     cta: "हमारे साथ जुड़ें",
     language: "भाषा",
@@ -167,16 +155,6 @@ const hi: Dict = {
     title: "अवसर से परिचय तक का एक सुविचारित मार्ग।",
     intro:
       "हर अवसर एक ही संरचित अनुक्रम से गुज़रता है। सोर्सिंग, सत्यापन और योग्यता की पुष्टि के बिना कुछ भी किसी साझेदार के साथ साझा नहीं किया जाता।",
-  },
-  showcase: {
-    index: "04",
-    eyebrow: "सत्यापित अवसर",
-    title: "हर अवसर पेश किए जाने से पहले सत्यापित होता है।",
-    intro:
-      "साझेदार तक जो पहुँचता है वह कोई लिस्टिंग नहीं है — यह एक योग्य, सत्यापित अवसर है, कार्रवाई के लिए आवश्यक संदर्भ के साथ पेश किया गया।",
-    sheetLabel: "उदाहरण डील शीट",
-    disclaimer:
-      "उदाहरण मात्र। वास्तविक अवसर केवल सत्यापित साझेदारों के साथ साझा किए जाते हैं।",
   },
   faq: {
     index: "05",

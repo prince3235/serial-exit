@@ -2,7 +2,7 @@
 
 import { motion, useScroll, useTransform } from "framer-motion";
 import { useRef } from "react";
-import { coreIdea, showcase } from "@/content/site";
+import { coreIdea } from "@/content/site";
 import { VaultLayer } from "./vault-layer";
 import { SectionShell } from "./section-shell";
 import { Eyebrow } from "./eyebrow";
@@ -30,8 +30,13 @@ export function CoreIdea() {
   const imgScale = useTransform(scrollYProgress, [0, 1], [1.08, 1.2]);
   const imgY = useTransform(scrollYProgress, [0, 1], ["-4%", "8%"]);
 
-  // "Classified" lines for the flashlight vault, derived from the illustrative deals
-  const vaultLines = showcase.cards.map((c) => `${c.sector} · ${c.size} · ${c.location} · NOT LISTED`.toUpperCase());
+  // "Classified" lines for the flashlight vault
+  const vaultLines = [
+    "PRECISION MANUFACTURING · ₹100–500 CR · WESTERN INDIA · NOT LISTED",
+    "HEALTHCARE DIAGNOSTICS · ₹50–150 CR · SOUTH INDIA · NOT LISTED",
+    "INDUSTRIAL LOGISTICS & DISTRIBUTION · ₹200–750 CR · NORTH INDIA · NOT LISTED",
+    "SPECIALTY PERFORMANCE CHEMICALS · ₹150–400 CR · WESTERN INDIA · NOT LISTED",
+  ];
 
   // Split line two into words for progressive illumination
   const words = coreIdea.lineTwo.split(" ");

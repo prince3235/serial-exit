@@ -48,7 +48,6 @@ export function Navbar() {
     Platform: t.nav.platform,
     "What We Do": t.nav.whatWeDo,
     "How It Works": t.nav.howItWorks,
-    Deals: t.nav.deals,
     Partners: t.nav.partners,
   };
 

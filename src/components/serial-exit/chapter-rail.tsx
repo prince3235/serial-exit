@@ -9,7 +9,7 @@ const CHAPTERS = [
   { id: "core-idea", label: "Core idea" },
   { id: "opportunities", label: "What we originate" },
   { id: "process", label: "How it works" },
-  { id: "showcase", label: "Verified deals" },
+  { id: "compare", label: "Compare" },
   { id: "faq", label: "FAQ" },
   { id: "our-partners", label: "Our Partners" },
   { id: "contact", label: "Contact" },

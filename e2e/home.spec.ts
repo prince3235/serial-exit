@@ -22,14 +22,14 @@ test.describe("Homepage", () => {
     await expect(page.locator("#opportunities h2")).toContainText("transaction spectrum");
     await expect(page.locator("#why-serial-exit h2")).toContainText("Why Serial Exit vs. Public Listing Networks");
     await expect(page.locator("#process h2")).toContainText("measured path");
-    await expect(page.locator("#showcase h2")).toContainText("Every opportunity is verified");
+    await expect(page.locator("#compare h2")).toContainText("Serial Exit vs. Other Firms");
     await expect(page.locator("#faq h2")).toContainText("Institutional Origination Clarity");
     await expect(page.locator("#our-partners h2")).toContainText("Principal Partners");
     await expect(page.locator("#contact h2")).toContainText("Let's discuss");
+    await expect(page.locator("#showcase")).toHaveCount(0);
     await expect(page.locator("#partners")).toHaveCount(0);
     await expect(page.locator("#mission")).toHaveCount(0);
     await expect(page.locator("#comparison")).toHaveCount(0);
-    await expect(page.locator("#showcase picture")).toHaveCount(0);
 
     const cards = page.locator("#our-partners article");
     await expect(cards).toHaveCount(2);
@@ -142,5 +142,43 @@ test.describe("Homepage", () => {
     const box = await strip.boundingBox();
     expect(box).toBeTruthy();
     expect(box!.height).toBeLessThan(140);
+  });
+
+  test("comparison section renders semantic table, exact copy, benefits, and updated nav/anchors", async ({ page }) => {
+    await page.goto("/");
+    await page.waitForLoadState("load");
+
+    const compare = page.locator("#compare");
+    await expect(compare).toBeVisible();
+    await expect(compare).toContainText("04");
+    await expect(compare).toContainText("The Smarter Choice");
+    await expect(compare).toContainText("Fewer intermediaries. Direct access.");
+
+    const table = compare.locator("table");
+    await expect(table).toBeVisible();
+    await expect(table.locator("th", { hasText: "Other Firms" })).toBeVisible();
+    await expect(table.locator("th", { hasText: "Serial Exit" })).toBeVisible();
+    await expect(table).toContainText("High upfront fees");
+    await expect(table).toContainText("No upfront fees");
+    await expect(table).toContainText("Long chain of intermediaries");
+    await expect(table).toContainText("Direct investor connections");
+    await expect(table).toContainText("Heavy commissions (2%–6%)");
+    await expect(table).toContainText("Lower success fees (0.5%–2%)");
+
+    await expect(compare).toContainText("Key Benefits of Serial Exit");
+    await expect(compare).toContainText("No upfront payment.");
+    await expect(compare).not.toContainText("No upfront payment or risk");
+    await expect(compare).toContainText("Fee ranges are indicative. Commercial terms are agreed in writing before any introduction.");
+    await expect(compare.locator('a[href="#contact"]')).toContainText("Request access to live deal flow");
+
+    // Top nav and footer should not contain "Deals" or "#showcase"
+    await expect(page.locator("header nav a", { hasText: "Deals" })).toHaveCount(0);
+    await expect(page.locator("footer a", { hasText: "Deals" })).toHaveCount(0);
+    await expect(page.locator('a[href="#showcase"]')).toHaveCount(0);
+
+    // Chapter rail contains all expected section anchors
+    for (const id of ["#core-idea", "#opportunities", "#process", "#compare", "#faq", "#our-partners", "#contact"]) {
+      await expect(page.locator(`a[href="${id}"]`).first()).toBeAttached();
+    }
   });
 });
