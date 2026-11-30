@@ -1,4 +1,4 @@
-# Proves the site builds and boots on Linux with ZERO environment variables.
+# Proves the site builds, passes security/unit/rules checks, and boots on Linux with ZERO runtime secrets.
 name: CI
 on:
   push:
@@ -8,19 +8,31 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
+      - name: Secret hygiene scan
+        run: |
+          if git grep -E "re_[A-Za-z0-9_]{20,}|AIza[0-9A-Za-z\-_]{35}|BEGIN (RSA )?PRIVATE KEY|sk_live_[A-Za-z0-9]+" -- ':!.github/prompts/*' ':!docs/*' ':!tests/*'; then
+            echo "Potential hardcoded secret pattern detected!"
+            exit 1
+          fi
       - run: npm install --no-audit --no-fund --prefer-offline
-      - run: npm run lint
-      - run: npm run typecheck
-      - run: npm run check:assets
-      - run: npm run build
-      - name: Boot and smoke-test
+      - name: Dependency audit (high/critical gate)
+        run: npm audit --audit-level=high
+      - run: npm run verify
+      - name: Firestore rules emulator tests
+        run: npx --yes firebase-tools emulators:exec --only firestore --project serial-exit-rules-test "npm run test:rules"
+      - name: Boot and smoke-test headers & endpoints
         run: |
           PORT=8080 HOSTNAME=127.0.0.1 npm start &
+          SERVER_PID=$!
+          trap "kill $SERVER_PID 2>/dev/null || true" EXIT
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:8080/api/health && break || sleep 1; done
+          TARGET_URL=http://127.0.0.1:8080 npm run test:headers
           curl -sf http://127.0.0.1:8080/ -o /dev/null
           curl -sf http://127.0.0.1:8080/robots.txt -o /dev/null
           curl -sf http://127.0.0.1:8080/sitemap.xml -o /dev/null

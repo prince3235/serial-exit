@@ -1,9 +1,12 @@
 import { createHash, randomBytes } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { rateLimit } from "@/lib/rate-limit";
+import { getDailyOutboundCap, isPreviewDryRun } from "@/lib/env";
+import { checkRateLimit, consumeDailyCap } from "@/lib/rate-limit";
 import { isFirestoreExplicitlyConfigured } from "@/lib/firestore";
-import { clientIp, hashIp, isSameOrigin } from "@/lib/request";
+import { clientIp, corsHeaders, hasJsonContentType, hashIp, isSameOrigin } from "@/lib/request";
+import { stripControlChars } from "@/lib/sanitize";
+import { verifyTurnstileToken } from "@/lib/turnstile";
 import { normalizeEmail, normalizePhone } from "@/lib/comms/phone";
 import { getPartnerDestinations } from "@/lib/comms/partners";
 import {
@@ -21,6 +24,10 @@ import type { LeadRecord } from "@/lib/comms/types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+const MAX_BODY_BYTES = 20_000;
+const RATE_LIMIT_WINDOW_MS = 10 * 60_000;
+const RATE_LIMIT_MAX_PER_IP = 5;
 
 /**
  * In-memory duplicate guard (10 min window) for direct Email-First mode so
@@ -57,41 +64,102 @@ function generateLeadCode(): string {
   return `SE-${stamp}-${suffix}`;
 }
 
-/**
- * POST /api/contact
- *
- * Email-First mode (default when Firestore is not configured):
- *  - Validates & rate-limits the enquiry, deduplicates accidental repeats,
- *    generates a reference code, and sends Partner Alert emails via Resend
- *    (with Reply-To set to the enquirer).
- *  - Sends Client Auto-Acknowledgement email automatically once a verified
- *    custom domain sender (CONTACT_FROM_EMAIL) is configured (or in sandbox
- *    when testing to the verified owner inbox).
- *
- * When Firestore is explicitly configured (Phase 2), captures into Firestore
- * and runs the full lead automation pipeline.
- */
-const schema = z.object({
-  tab: z.enum(["partner", "owner"]).catch("partner"),
-  name: z.string().trim().min(1, "Required").max(200),
-  company: z.string().trim().min(1, "Required").max(200),
-  email: z.string().trim().max(320).pipe(z.email("Invalid email")),
-  phone: z.string().trim().max(40).optional().default(""),
-  role: z.string().trim().min(1, "Required").max(100),
-  message: z.string().trim().min(12, "Too short").max(5000),
-  whatsappConsent: z.boolean().optional().default(false),
-  website: z.string().optional().default(""), // honeypot
-});
+function logSecurityEvent(event: string, meta: Record<string, string | number | boolean>) {
+  process.stdout.write(`${JSON.stringify({ scope: "api.contact", event, ...meta })}\n`);
+}
 
-const json = (body: unknown, status = 200, headers?: Record<string, string>) =>
-  NextResponse.json(body, { status, headers: { "Cache-Control": "no-store", ...headers } });
+/** Strict schema rejecting unknown fields and normalizing/bounding all user inputs. */
+const schema = z
+  .object({
+    tab: z.enum(["partner", "owner"]).catch("partner"),
+    name: z
+      .string()
+      .transform((v) => stripControlChars(v, { singleLine: true }))
+      .pipe(z.string().min(1, "Required").max(120, "Too long")),
+    company: z
+      .string()
+      .transform((v) => stripControlChars(v, { singleLine: true }))
+      .pipe(z.string().min(1, "Required").max(160, "Too long")),
+    email: z
+      .string()
+      .transform((v) => stripControlChars(v, { singleLine: true }))
+      .pipe(z.string().max(320).pipe(z.email("Invalid email"))),
+    phone: z
+      .string()
+      .transform((v) => stripControlChars(v, { singleLine: true }))
+      .pipe(
+        z
+          .string()
+          .max(40, "Invalid phone number")
+          .regex(/^[+\d\s().-]*$/, "Invalid phone format")
+      )
+      .optional()
+      .default(""),
+    role: z
+      .string()
+      .transform((v) => stripControlChars(v, { singleLine: true }))
+      .pipe(z.string().min(1, "Required").max(100, "Too long")),
+    message: z
+      .string()
+      .transform((v) => stripControlChars(v))
+      .pipe(z.string().min(12, "Too short").max(5000, "Too long")),
+    whatsappConsent: z.boolean().optional().default(false),
+    website: z.string().max(200).optional().default(""), // honeypot
+    turnstileToken: z.string().max(2048).optional(),
+  })
+  .strict();
+
+function makeJson(req: NextRequest) {
+  const baseCors = corsHeaders(req);
+  return (body: unknown, status = 200, headers?: Record<string, string>) =>
+    NextResponse.json(body, {
+      status,
+      headers: {
+        "Cache-Control": "no-store",
+        ...baseCors,
+        ...headers,
+      },
+    });
+}
+
+export async function OPTIONS(req: NextRequest) {
+  if (!isSameOrigin(req)) {
+    return NextResponse.json(
+      { ok: false, error: "Forbidden" },
+      { status: 403, headers: { "Cache-Control": "no-store", Vary: "Origin" } }
+    );
+  }
+  return new NextResponse(null, {
+    status: 204,
+    headers: {
+      "Cache-Control": "no-store",
+      ...corsHeaders(req),
+    },
+  });
+}
 
 export async function POST(req: NextRequest) {
-  if (!isSameOrigin(req)) return json({ ok: false, error: "Forbidden" }, 403);
-
+  const json = makeJson(req);
   const ip = clientIp(req);
-  const limited = rateLimit(`contact:${ip}`, 5, 10 * 60_000);
+  const ipHash = hashIp(ip);
+
+  if (!isSameOrigin(req)) {
+    logSecurityEvent("origin_rejected", { ipHash });
+    return json({ ok: false, error: "Forbidden" }, 403);
+  }
+
+  if (!hasJsonContentType(req)) {
+    return json({ ok: false, error: "Unsupported Media Type" }, 415);
+  }
+
+  const contentLength = Number(req.headers.get("content-length") ?? "0");
+  if (Number.isFinite(contentLength) && contentLength > MAX_BODY_BYTES) {
+    return json({ ok: false, error: "Payload too large" }, 413);
+  }
+
+  const limited = await checkRateLimit(`contact:${ipHash}`, RATE_LIMIT_MAX_PER_IP, RATE_LIMIT_WINDOW_MS);
   if (!limited.ok) {
+    logSecurityEvent("rate_limit_exceeded", { ipHash });
     return json(
       { ok: false, error: "Too many requests. Please try again in a few minutes." },
       429,
@@ -100,7 +168,9 @@ export async function POST(req: NextRequest) {
   }
 
   const raw = await req.text();
-  if (raw.length > 20_000) return json({ ok: false, error: "Payload too large" }, 413);
+  if (Buffer.byteLength(raw, "utf8") > MAX_BODY_BYTES) {
+    return json({ ok: false, error: "Payload too large" }, 413);
+  }
 
   let payload: unknown;
   try {
@@ -113,7 +183,13 @@ export async function POST(req: NextRequest) {
   if (!parsed.success) {
     const errors: Record<string, string> = {};
     for (const issue of parsed.error.issues) {
-      const field = String(issue.path[0] ?? "message");
+      if (issue.code === "unrecognized_keys" && "keys" in issue && Array.isArray(issue.keys)) {
+        for (const k of issue.keys) {
+          errors[String(k)] ??= "Unexpected field submitted.";
+        }
+        continue;
+      }
+      const field = issue.path.length ? String(issue.path[0]) : "message";
       errors[field] ??= issue.message;
     }
     return json({ ok: false, errors }, 422);
@@ -121,13 +197,40 @@ export async function POST(req: NextRequest) {
 
   const data = parsed.data;
 
-  // Honeypot — pretend success, store nothing.
-  if (data.website) return json({ ok: true });
+  // Honeypot — pretend success, store nothing, send nothing.
+  if (data.website) {
+    logSecurityEvent("honeypot_triggered", { ipHash });
+    return json({ ok: true });
+  }
+
+  // Optional Cloudflare Turnstile verification (active only when TURNSTILE_SECRET_KEY is set).
+  const turnstile = await verifyTurnstileToken(data.turnstileToken, ip);
+  if (!turnstile.ok) {
+    logSecurityEvent("turnstile_rejected", { ipHash });
+    return json({ ok: false, error: turnstile.error || "Verification failed." }, 403);
+  }
 
   const normalizedEmail = normalizeEmail(data.email) || data.email.trim().toLowerCase();
   const normalizedPhone = normalizePhone(data.phone);
   const whatsappConsent = Boolean(data.whatsappConsent && normalizedPhone);
-  const ipHash = hashIp(ip);
+
+  // Preview / dry-run safeguard: never send real emails/WhatsApp or write to prod Firestore in previews.
+  if (isPreviewDryRun()) {
+    const leadCode = generateLeadCode();
+    logSecurityEvent("preview_dry_run_accepted", { ipHash, leadCode, tab: data.tab });
+    return json({ ok: true, dryRun: true, leadCode });
+  }
+
+  // Global daily outbound safeguard against distributed spam swarms.
+  const cap = await consumeDailyCap("contact_outbound", getDailyOutboundCap());
+  if (!cap.ok) {
+    logSecurityEvent("daily_outbound_cap_reached", { ipHash, count: cap.count, limit: cap.limit });
+    return json(
+      { ok: false, error: "Our enquiry desk is temporarily busy. Please try again later." },
+      429,
+      { "Retry-After": "3600" }
+    );
+  }
 
   // Phase 2 path: only run Firestore pipeline when explicitly configured.
   if (isFirestoreExplicitlyConfigured()) {
@@ -135,7 +238,7 @@ export async function POST(req: NextRequest) {
       const { lead, isNew, isDuplicateSubmission } = await upsertLead({
         name: data.name,
         company: data.company,
-        email: data.email,
+        email: normalizedEmail,
         phone: data.phone,
         tab: data.tab,
         role: data.role,
@@ -164,7 +267,7 @@ export async function POST(req: NextRequest) {
         channel: "email",
         direction: "inbound",
         recipientType: "client",
-        recipient: lead.email || data.email,
+        recipient: lead.email || normalizedEmail,
         templateOrSubject: `Website Enquiry (${data.role})`,
         content: data.message,
         status: "delivered",
@@ -176,19 +279,21 @@ export async function POST(req: NextRequest) {
         leadCode: lead.leadCode,
         event: isNew ? "enquiry.captured" : "enquiry.merged_existing",
         status: "ok",
-        detail: `${isNew ? "Created" : "Merged"} website lead ${lead.leadCode} (${lead.name})`,
+        detail: `${isNew ? "Created" : "Merged"} website lead ${lead.leadCode}`,
       });
 
       await runLeadAutomation(lead, { isNewLead: isNew });
+      logSecurityEvent("enquiry_processed", { ipHash, leadCode: lead.leadCode, mode: "firestore" });
       return json({ ok: true, leadCode: lead.leadCode });
-    } catch (err) {
-      console.error("[/api/contact] Firestore pipeline unavailable, falling back to direct Resend email", err);
+    } catch {
+      logSecurityEvent("firestore_fallback", { ipHash });
     }
   }
 
   // Phase 1 default: Direct Email-First pipeline via Resend (no DB required)
   const existingCode = checkDuplicateSubmission(normalizedEmail, data.message);
   if (existingCode) {
+    logSecurityEvent("duplicate_suppressed", { ipHash, leadCode: existingCode });
     return json({ ok: true, duplicate: true, leadCode: existingCode });
   }
 
@@ -233,9 +338,6 @@ export async function POST(req: NextRequest) {
   );
   const partnerEmailed = partnerResults.some((r) => r.ok);
 
-  // Send automated client acknowledgement:
-  // - With verified custom domain sender (CONTACT_FROM_EMAIL): sends to all clients.
-  // - In Resend sandbox (onboarding@resend.dev): best-effort (Resend only permits verified owner email).
   let clientAckSent = false;
   if (!isResendSandboxSender() || partnerDestinations.some((p) => p.email === normalizedEmail)) {
     const clientRes = await sendClientWelcomeEmail(directLead);
@@ -243,6 +345,7 @@ export async function POST(req: NextRequest) {
   }
 
   if (!partnerEmailed && !clientAckSent) {
+    logSecurityEvent("email_delivery_failed", { ipHash, leadCode });
     return json(
       { ok: false, error: "We couldn't submit your enquiry right now. Please try again shortly." },
       500
@@ -250,9 +353,10 @@ export async function POST(req: NextRequest) {
   }
 
   recordSubmission(normalizedEmail, data.message, leadCode);
+  logSecurityEvent("enquiry_processed", { ipHash, leadCode, mode: "resend" });
   return json({ ok: true, leadCode });
 }
 
-export async function GET() {
-  return json({ ok: false, error: "Method not allowed" }, 405, { Allow: "POST" });
+export async function GET(req: NextRequest) {
+  return makeJson(req)({ ok: false, error: "Method not allowed" }, 405, { Allow: "POST, OPTIONS" });
 }

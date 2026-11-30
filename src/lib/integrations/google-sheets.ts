@@ -2,6 +2,7 @@ import { createSign } from "node:crypto";
 import { parseGoogleServiceAccount } from "@/lib/firestore";
 import type { AutomationLogRecord, CommunicationRecord, LeadRecord } from "@/lib/comms/types";
 import { formatPhoneDisplay } from "@/lib/comms/phone";
+import { neutralizeFormulaCell } from "@/lib/sanitize";
 
 const SHEETS_SCOPE = "https://www.googleapis.com/auth/spreadsheets";
 const SHEETS_API = "https://sheets.googleapis.com/v4/spreadsheets";
@@ -209,12 +210,12 @@ function leadToRow(l: LeadRecord): (string | number)[] {
     l.leadCode,
     l.source,
     l.tab,
-    l.name,
-    l.company,
-    l.email || "",
-    formatPhoneDisplay(l.phone),
-    l.role,
-    l.latestMessage,
+    neutralizeFormulaCell(l.name),
+    neutralizeFormulaCell(l.company),
+    neutralizeFormulaCell(l.email || ""),
+    neutralizeFormulaCell(formatPhoneDisplay(l.phone)),
+    neutralizeFormulaCell(l.role),
+    neutralizeFormulaCell(l.latestMessage),
     l.whatsappConsent ? "Yes" : "No",
     l.consentSource,
     l.status,
@@ -235,17 +236,17 @@ function commToRow(c: CommunicationRecord): (string | number)[] {
     c.id,
     c.leadId,
     c.leadCode,
-    c.leadName,
+    neutralizeFormulaCell(c.leadName),
     c.direction,
     c.channel,
     c.recipientType,
-    c.recipient,
-    c.templateOrSubject,
-    c.content,
+    neutralizeFormulaCell(c.recipient),
+    neutralizeFormulaCell(c.templateOrSubject),
+    neutralizeFormulaCell(c.content),
     c.status,
     c.externalMessageId || "",
     c.attempts,
-    c.error || "",
+    neutralizeFormulaCell(c.error || ""),
     c.createdAt,
     c.updatedAt,
   ];
@@ -258,7 +259,7 @@ function logToRow(l: AutomationLogRecord): string[] {
     l.leadCode || "",
     l.event,
     l.status,
-    l.detail,
+    neutralizeFormulaCell(l.detail),
     l.createdAt,
   ];
 }
@@ -299,7 +300,7 @@ async function upsertRowsByIdColumn(
     await sheetsFetch(`/${spreadsheetId}/values:batchUpdate`, {
       method: "POST",
       body: JSON.stringify({
-        valueInputOption: "USER_ENTERED",
+        valueInputOption: "RAW",
         data: toUpdate,
       }),
     });
@@ -308,7 +309,7 @@ async function upsertRowsByIdColumn(
   if (toAppend.length > 0) {
     const appendRange = encodeURIComponent(`'${tabName}'!A:A`);
     await sheetsFetch(
-      `/${spreadsheetId}/values/${appendRange}:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`,
+      `/${spreadsheetId}/values/${appendRange}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`,
       {
         method: "POST",
         body: JSON.stringify({ values: toAppend }),

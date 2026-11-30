@@ -1,4 +1,5 @@
 import { getPartnerDestinations } from "./partners";
+import { maskEmail, maskPhone } from "@/lib/sanitize";
 import { sendClientWelcomeEmail, sendPartnerAlertEmail, sendPortalReplyEmail } from "./resend";
 import {
   getWhatsappConfig,
@@ -87,7 +88,7 @@ export async function runLeadAutomation(
     await recordLog(
       "email.client_welcome",
       res.ok ? "ok" : res.unconfigured ? "skipped" : "error",
-      res.ok ? `Sent welcome email to ${lead.email}` : res.error || "Skipped"
+      res.ok ? `Sent welcome email to ${maskEmail(lead.email)}` : res.error || "Skipped"
     );
   }
 
@@ -146,7 +147,7 @@ export async function runLeadAutomation(
       await recordLog(
         "whatsapp.session_reply",
         res.ok ? "ok" : res.unconfigured ? "skipped" : "error",
-        res.ok ? `Sent WhatsApp session reply to +${lead.phone}` : res.error || "Skipped"
+        res.ok ? `Sent WhatsApp session reply to ${maskPhone(lead.phone)}` : res.error || "Skipped"
       );
     } else if (lead.source === "website") {
       // Business-initiated contact from website opt-in -> MUST use approved Meta template
@@ -180,7 +181,7 @@ export async function runLeadAutomation(
       await recordLog(
         "whatsapp.client_welcome",
         res.ok ? "ok" : res.unconfigured ? "skipped" : "error",
-        res.ok ? `Sent WhatsApp template to +${lead.phone}` : res.error || "Skipped"
+        res.ok ? `Sent WhatsApp template to ${maskPhone(lead.phone)}` : res.error || "Skipped"
       );
     }
   }
@@ -222,7 +223,7 @@ export async function runLeadAutomation(
       await recordLog(
         `email.${partner.key}_alert`,
         emailRes.ok ? "ok" : emailRes.unconfigured ? "skipped" : "error",
-        emailRes.ok ? `Notified ${partner.name} (${partner.email})` : emailRes.error || "Skipped"
+        emailRes.ok ? `Notified ${partner.name} (${maskEmail(partner.email)})` : emailRes.error || "Skipped"
       );
 
       // WhatsApp alert
