@@ -1,4 +1,6 @@
 import { SITE_URL } from "@/lib/site";
+import { isPreviewDryRun } from "@/lib/env";
+import { escapeHtml, sanitizeHeader, stripControlChars } from "@/lib/sanitize";
 import { formatPhoneDisplay } from "./phone";
 import type { LeadRecord, PartnerDestination } from "./types";
 
@@ -8,18 +10,6 @@ export type SendResult = {
   error?: string;
   unconfigured?: boolean;
 };
-
-function escapeHtml(s: string): string {
-  return s
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-}
-
-function sanitizeHeader(s: string): string {
-  return s.replace(/[\r\n]+/g, " ").trim();
-}
 
 export function getResendConfig() {
   const apiKey = process.env.RESEND_API_KEY?.trim();
@@ -38,6 +28,10 @@ async function sendViaResend(params: {
   html: string;
   replyTo?: string;
 }): Promise<SendResult> {
+  if (isPreviewDryRun()) {
+    return { ok: true, externalId: "dry-run" };
+  }
+
   const { apiKey, from } = getResendConfig();
   if (!apiKey) {
     return { ok: false, unconfigured: true, error: "RESEND_API_KEY is not configured." };
@@ -151,7 +145,10 @@ export async function sendPartnerAlertEmail(
   partner: PartnerDestination
 ): Promise<SendResult & { subject: string; text: string }> {
   const kind = lead.tab === "owner" ? "Business Owner" : lead.source === "whatsapp" ? "WhatsApp Lead" : "Partner";
-  const subject = `[${lead.leadCode}][${kind} · ${lead.role}] ${lead.name} (${lead.company})`;
+  const safeName = stripControlChars(lead.name, { singleLine: true });
+  const safeCompany = stripControlChars(lead.company, { singleLine: true });
+  const safeRole = stripControlChars(lead.role, { singleLine: true });
+  const subject = sanitizeHeader(`[${lead.leadCode}][${kind} · ${safeRole}] ${safeName} (${safeCompany})`);
   const consentLabel = lead.whatsappConsent ? `Opted In (${lead.consentSource})` : "No";
 
   const text = [

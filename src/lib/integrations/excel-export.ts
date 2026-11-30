@@ -1,6 +1,7 @@
 import ExcelJS from "exceljs";
 import type { AutomationLogRecord, CommunicationRecord, LeadRecord } from "@/lib/comms/types";
 import { formatPhoneDisplay } from "@/lib/comms/phone";
+import { neutralizeFormulaCell } from "@/lib/sanitize";
 
 /**
  * Generates an institutional multi-sheet .xlsx workbook containing Leads,
@@ -55,12 +56,12 @@ export async function buildLeadsWorkbookBuffer(data: {
       leadCode: l.leadCode,
       source: l.source,
       tab: l.tab,
-      name: l.name,
-      company: l.company,
-      email: l.email || "—",
-      phone: formatPhoneDisplay(l.phone),
-      role: l.role,
-      latestMessage: l.latestMessage,
+      name: neutralizeFormulaCell(l.name),
+      company: neutralizeFormulaCell(l.company),
+      email: neutralizeFormulaCell(l.email || "—"),
+      phone: neutralizeFormulaCell(formatPhoneDisplay(l.phone)),
+      role: neutralizeFormulaCell(l.role),
+      latestMessage: neutralizeFormulaCell(l.latestMessage),
       whatsappConsent: l.whatsappConsent ? "Yes" : "No",
       status: l.status,
       enquiryCount: l.enquiryCount,
@@ -98,17 +99,17 @@ export async function buildLeadsWorkbookBuffer(data: {
   for (const c of data.communications) {
     wsComms.addRow({
       leadCode: c.leadCode,
-      leadName: c.leadName,
+      leadName: neutralizeFormulaCell(c.leadName),
       direction: c.direction,
       channel: c.channel,
       recipientType: c.recipientType,
-      recipient: c.recipient,
-      templateOrSubject: c.templateOrSubject,
-      content: c.content,
+      recipient: neutralizeFormulaCell(c.recipient),
+      templateOrSubject: neutralizeFormulaCell(c.templateOrSubject),
+      content: neutralizeFormulaCell(c.content),
       status: c.status,
       externalMessageId: c.externalMessageId || "",
       attempts: c.attempts,
-      error: c.error || "",
+      error: neutralizeFormulaCell(c.error || ""),
       createdAt: c.createdAt,
     });
   }
@@ -129,7 +130,7 @@ export async function buildLeadsWorkbookBuffer(data: {
       leadCode: log.leadCode || "—",
       event: log.event,
       status: log.status,
-      detail: log.detail,
+      detail: neutralizeFormulaCell(log.detail),
       createdAt: log.createdAt,
     });
   }

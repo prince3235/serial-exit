@@ -6,7 +6,9 @@ import { useEffect } from "react";
 /** Route-level error boundary: a failure in one section never white-screens the whole site. */
 export default function Error({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   useEffect(() => {
-    console.error(error);
+    if (process.env.NODE_ENV !== "production") {
+      console.error(error);
+    }
   }, [error]);
 
   return (

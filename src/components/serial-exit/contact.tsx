@@ -42,8 +42,7 @@ const initial: FormState = {
  * Tab 1: I'm a Partner (Advisor / Investor / Acquirer)
  * Tab 2: I'm a Business Owner
  *
- * Client-side validation, honeypot field, polished success state.
- * Frontend-only — structured so an API route / email service can be plugged in.
+ * Client-side validation, honeypot field, polished success state, backed by POST /api/contact.
  */
 export function Contact() {
   const [tab, setTab] = useState<TabKey>("partner");
