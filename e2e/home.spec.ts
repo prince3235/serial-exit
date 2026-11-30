@@ -72,8 +72,7 @@ test.describe("Homepage", () => {
   });
 
   test("hero CTA 'For Business Owners' scrolls to contact and activates owner tab", async ({ page }) => {
-    await page.goto("/");
-    await page.waitForLoadState("load");
+    await page.goto("/", { waitUntil: "networkidle" });
 
     const ownerBtn = page.locator('a[href="#contact?tab=owner"]').first();
     await expect(ownerBtn).toBeVisible();
@@ -89,8 +88,7 @@ test.describe("Homepage", () => {
   });
 
   test("hero CTA 'For Advisors & Investors' scrolls to contact and activates partner tab", async ({ page }) => {
-    await page.goto("/");
-    await page.waitForLoadState("load");
+    await page.goto("/", { waitUntil: "networkidle" });
 
     const partnerBtn = page.locator('a[href="#contact?tab=partner"]').first();
     await expect(partnerBtn).toBeVisible();
@@ -179,6 +177,47 @@ test.describe("Homepage", () => {
     // Chapter rail contains all expected section anchors
     for (const id of ["#core-idea", "#opportunities", "#process", "#compare", "#faq", "#our-partners", "#contact"]) {
       await expect(page.locator(`a[href="${id}"]`).first()).toBeAttached();
+    }
+  });
+
+  test("renders without console errors or CSP violations", async ({ page }) => {
+    const consoleErrors: string[] = [];
+    const cspViolations: string[] = [];
+
+    page.on("console", (msg) => {
+      if (msg.type() === "error") consoleErrors.push(msg.text());
+    });
+    page.on("pageerror", (err) => consoleErrors.push(err.message));
+
+    await page.addInitScript(() => {
+      window.addEventListener("securitypolicyviolation", (ev) => {
+        (window as unknown as { __csp?: string[] }).__csp ??= [];
+        (window as unknown as { __csp: string[] }).__csp.push(`${ev.violatedDirective}:${ev.blockedURI}`);
+      });
+    });
+
+    await page.goto("/", { waitUntil: "networkidle" });
+    await page.locator("#compare").scrollIntoViewIfNeeded();
+    await page.waitForTimeout(400);
+
+    const recordedCsp = await page.evaluate(
+      () => (window as unknown as { __csp?: string[] }).__csp ?? []
+    );
+    cspViolations.push(...recordedCsp);
+
+    expect(cspViolations).toEqual([]);
+    expect(consoleErrors).toEqual([]);
+  });
+
+  test("no horizontal overflow at 360, 768, 1280, and 1920px viewports", async ({ page }) => {
+    for (const width of [360, 768, 1280, 1920]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto("/", { waitUntil: "load" });
+      await page.locator("#compare").scrollIntoViewIfNeeded();
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > document.documentElement.clientWidth
+      );
+      expect(overflow, `Unexpected horizontal overflow at width ${width}px`).toBe(false);
     }
   });
 });
