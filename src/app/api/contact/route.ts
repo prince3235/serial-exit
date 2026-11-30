@@ -65,7 +65,7 @@ function generateLeadCode(): string {
 }
 
 function logSecurityEvent(event: string, meta: Record<string, string | number | boolean>) {
-  console.info(JSON.stringify({ scope: "api.contact", event, ...meta }));
+  process.stdout.write(`${JSON.stringify({ scope: "api.contact", event, ...meta })}\n`);
 }
 
 /** Strict schema rejecting unknown fields and normalizing/bounding all user inputs. */
@@ -183,9 +183,14 @@ export async function POST(req: NextRequest) {
   if (!parsed.success) {
     const errors: Record<string, string> = {};
     for (const issue of parsed.error.issues) {
+      if (issue.code === "unrecognized_keys" && "keys" in issue && Array.isArray(issue.keys)) {
+        for (const k of issue.keys) {
+          errors[String(k)] ??= "Unexpected field submitted.";
+        }
+        continue;
+      }
       const field = issue.path.length ? String(issue.path[0]) : "message";
-      errors[field] ??=
-        issue.code === "unrecognized_keys" ? "Unexpected field submitted." : issue.message;
+      errors[field] ??= issue.message;
     }
     return json({ ok: false, errors }, 422);
   }

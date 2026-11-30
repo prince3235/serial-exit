@@ -38,7 +38,7 @@ export function sanitizeHeader(input: string): string {
 export function neutralizeFormulaCell(input: string): string {
   const clean = stripControlChars(input);
   if (!clean) return "";
-  return FORMULA_PREFIX_RE.test(clean) ? `'${clean}` : clean;
+  return FORMULA_PREFIX_RE.test(input) || FORMULA_PREFIX_RE.test(clean) ? `'${clean}` : clean;
 }
 
 /** Mask an email address for non-PII operational logging (e.g., `a***@domain.com`). */

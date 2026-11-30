@@ -47,7 +47,7 @@ export function getIpHashSalt(): string {
   if (configured) return configured;
   if (isVercelProduction() && !warnedDefaultSalt) {
     warnedDefaultSalt = true;
-    console.warn("[security] IP_HASH_SALT is not configured; using fallback salt.");
+    console.error("[security] IP_HASH_SALT is not configured; using fallback salt.");
   }
   return "serial-exit-default-salt";
 }
